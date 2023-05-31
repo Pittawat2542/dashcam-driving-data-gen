@@ -25,7 +25,7 @@ import weakref
 import uuid
 import json
 import os
-import time
+from pathlib import Path
 
 try:
     import pygame
@@ -87,7 +87,7 @@ def get_actor_display_name(actor, truncate=250):
 
 def get_actor_bp_display_name(actor, truncate=250):
     """Method to get actor display name"""
-    name = ' '.join(actor.id.replace('_', '.').title().split('.')[1:])
+    name = ' '.join(actor.type_id.replace('_', '.').title().split('.')[1:])
     return (name[:truncate - 1] + u'\u2026') if len(name) > truncate else name
 
 def get_actor_blueprints(world, filter, generation):
@@ -121,8 +121,8 @@ class LabelLogger(object):
         self.weather = weather
         self.round_id = round_id
         _world = carla.Client('localhost', 2000).get_world()
-        self.vehicle_list = [lambda: get_actor_bp_display_name(v) for v in _world.get_blueprint_library().filter('vehicle.*')]
-        self.label_file_path = f'./_out/labels/{self.map}/{self.weather}/{self.round_id}.json'
+        self.vehicle_list = [a.id for a in world.get_blueprint_library().filter('vehicle.*')]
+        self.label_file_path = Path(f'./_out/labels/{self.map}/{self.weather}/{self.round_id}.json')
         os.makedirs(os.path.dirname(self.label_file_path), exist_ok=True)
         with open(self.label_file_path, 'w') as file:
             label_obj = {"map": self.map,"weather": self.weather,"round": f'{self.round_id}', "events": []}
@@ -559,7 +559,7 @@ class CollisionSensor(object):
             return
         print(event.other_actor)
         actor_type = get_actor_display_name(event.other_actor)
-        self.label_logger.log('collision', event.frame, actor_type)
+        self.label_logger.log('collision', event.frame, event.other_actor.type_id)
         self.hud.notification('Collision with %r' % actor_type)
         impulse = event.normal_impulse
         intensity = math.sqrt(impulse.x ** 2 + impulse.y ** 2 + impulse.z ** 2)
@@ -603,7 +603,7 @@ class LaneInvasionSensor(object):
                 self.logger.log('road_edge_excursion', event.frame)
             elif t == 'SolidSolid':
                 self.logger.log('centerline_crossing', event.frame)
-                
+
         self.hud.notification('Crossed line %s' % ' and '.join(text))
 
 # ==============================================================================
