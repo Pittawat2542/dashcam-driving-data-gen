@@ -4,16 +4,14 @@ import subprocess
 import time
 import os
 import shutil
-import psutil
-import random
-import uuid
 import json
-from datetime import datetime, timedelta
-
-URBAN_MAP = "Town10HD"
-HIGHWAY_MAP = "Town06"
-RURAL_MAP = "Town07"
-
+from datetime import datetime
+from pathlib import Path
+from sys import platform, executable
+from ..utils.general import weighted_random, select_object_by_key, remove_identical_objects, summarize_array_of_dicts
+from ..utils.os import create_stat_file_if_not_existed
+from ..utils.generation import get_latest_file_path, check_generation_completion, restart_carla_server, create_round_log_file
+from .constants import URBAN_MAP, HIGHWAY_MAP, RURAL_MAP, NUM_ANOMALY_INSTANCES, AGENT_BEHAVIORS, ANOMALIES, MAPS, WEATHERS, STATISTICS_FILE_PATH, NUM_VEHICLES, NUM_WALKERS
 
 def main():
     is_done = run_generate()
@@ -23,49 +21,32 @@ def main():
 
 
 def run_generate():
+    is_linux = platform == 'linux' or platform == 'linux2'
+    is_windows = platform == 'win32'
+
     start_time = datetime.now()
-    carla_server_pid = get_carla_server_pid()
 
-    if carla_server_pid is not None:
-        terminate_process(carla_server_pid)
-
-    carla_server_process = subprocess.Popen(
-        ["../../../CarlaUE4.sh", "--opengl", "-fps=15"]
-    )
+    restart_carla_server(is_linux, is_windows)
     time.sleep(10)
 
-    NUM_INSTANCES = 3
-
-    behaviors = ["safe_urban", "safe_highway", "safe_rural", "unsafe"]
-    maps = [URBAN_MAP, HIGHWAY_MAP, RURAL_MAP]
-    weathers = ["CloudyNoon", "CloudyNight", "HardRainNoon", "HardRainNight"]
-    anomalies = [
-        "collision__pedestrian",
-        "collision__vehicle",
-        "collision__other",
-        "centerline_crossing",
-        "road_edge_excrusion",
-        "stop_signs_missed",
-        "speed_exceedance",
-        "distance__traffic_lights",
-        "distance__stop_signs",
-        "disntace__vehicles",
-    ]
-
-    stat_path = "./_out/aux/stat.json"
     stat_obj = None
 
-    maps_weights = [1] * len(maps)
-    weathers_weights = [1] * len(weathers)
+    # Calculate map random weights
 
-    if os.path.exists(stat_path):
-        with open(stat_path, "r") as file:
+    maps_weights = [1] * len(MAPS)
+
+    if os.path.exists(STATISTICS_FILE_PATH):
+        with open(STATISTICS_FILE_PATH, "r") as file:
             stat_obj = json.loads(file.read())
         maps_weights = []
         for c_map in stat_obj["maps"]:
             maps_weights.append(0 if c_map["is_completed"] else 1)
 
-    carla_map = weighted_random(maps, maps_weights)
+    carla_map = weighted_random(MAPS, maps_weights)
+
+    # Calculate weather random weights
+
+    weathers_weights = [1] * len(WEATHERS)
 
     if stat_obj is not None:
         map_obj = select_object_by_key(stat_obj["maps"], "map", carla_map)
@@ -73,10 +54,12 @@ def run_generate():
         for weather in map_obj["weathers"]:
             weather_weights.append(0 if weather["is_completed"] else 1)
 
-    weather = weighted_random(weathers, weathers_weights)
+    weather = weighted_random(WEATHERS, weathers_weights)
+
+    # Config agent parameters based on data generated so far
 
     is_safe_driving = False
-    behavior = behaviors[3]
+    behavior = AGENT_BEHAVIORS[3]
 
     ignore_traffic_lights = True
     ignore_stop_signs = True
@@ -87,26 +70,26 @@ def run_generate():
         map_obj = select_object_by_key(stat_obj["maps"], "map", carla_map)
         weather_obj = select_object_by_key(map_obj["weathers"], "weather", weather)
         if (
-            weather_obj["anomalies"][anomalies[0]] >= NUM_INSTANCES
-            and weather_obj["anomalies"][anomalies[1]] >= NUM_INSTANCES
-            and weather_obj["anomalies"][anomalies[2]] >= NUM_INSTANCES
+            weather_obj["anomalies"][ANOMALIES[0]] >= NUM_ANOMALY_INSTANCES
+            and weather_obj["anomalies"][ANOMALIES[1]] >= NUM_ANOMALY_INSTANCES
+            and weather_obj["anomalies"][ANOMALIES[2]] >= NUM_ANOMALY_INSTANCES
         ):
             ignore_vehicles = False
 
         if (
-            weather_obj["anomalies"][anomalies[3]] >= NUM_INSTANCES
-            and weather_obj["anomalies"][anomalies[4]] >= NUM_INSTANCES
+            weather_obj["anomalies"][ANOMALIES[3]] >= NUM_ANOMALY_INSTANCES
+            and weather_obj["anomalies"][ANOMALIES[4]] >= NUM_ANOMALY_INSTANCES
         ):
             has_wobbly_enabled = False
 
-        if weather_obj["anomalies"][anomalies[5]] >= NUM_INSTANCES:
+        if weather_obj["anomalies"][ANOMALIES[5]] >= NUM_ANOMALY_INSTANCES:
             ignore_stop_signs = False
 
         if (
-            weather_obj["anomalies"][anomalies[6]] >= NUM_INSTANCES
-            and weather_obj["anomalies"][anomalies[7]] >= NUM_INSTANCES
-            and weather_obj["anomalies"][anomalies[8]] >= NUM_INSTANCES
-            and weather_obj["anomalies"][anomalies[9]] >= NUM_INSTANCES
+            weather_obj["anomalies"][ANOMALIES[6]] >= NUM_ANOMALY_INSTANCES
+            and weather_obj["anomalies"][ANOMALIES[7]] >= NUM_ANOMALY_INSTANCES
+            and weather_obj["anomalies"][ANOMALIES[8]] >= NUM_ANOMALY_INSTANCES
+            and weather_obj["anomalies"][ANOMALIES[9]] >= NUM_ANOMALY_INSTANCES
         ):
             ignore_traffic_lights = False
             is_safe_driving = True
@@ -114,34 +97,39 @@ def run_generate():
     if is_safe_driving:
         ignore_traffic_lights = ignore_stop_signs = ignore_vehicles = False
         if carla_map == URBAN_MAP:
-            behavior = behaviors[0]
+            behavior = AGENT_BEHAVIORS[0]
         elif carla_map == HIGHWAY_MAP:
-            behavior = behaviors[1]
+            behavior = AGENT_BEHAVIORS[1]
         elif carla_map == RURAL_MAP:
-            behavior = behaviors[2]
+            behavior = AGENT_BEHAVIORS[2]
 
-    number_of_vehicles = 20
-    number_of_walkers = 10
+    # Config number of NPCs based on area type
+    number_of_vehicles = NUM_VEHICLES[carla_map]
+    number_of_walkers = NUM_WALKERS[carla_map]
 
-    if carla_map == URBAN_MAP:
-        number_of_vehicles = 35
-        number_of_walkers = 45
-    elif carla_map == HIGHWAY_MAP:
-        number_of_vehicles = 59
-        number_of_walkers = 21
-    elif carla_map == RURAL_MAP:
-        number_of_vehicles = 3
-        number_of_walkers = 19
+    # Load selected map
+    call_map_config_script = ["./config.py", f"--map={carla_map}", f"--weather={weather}"]
+
+    if is_windows:
+        call_map_config_script.insert(executable, 0)
 
     config_process = subprocess.Popen(
-        ["./config.py", f"--map={carla_map}", f"--weather={weather}"]
+        call_map_config_script
     )
     time.sleep(5)
+
+    # Generate NPCs
+    call_traffic_script = ["./generate_traffic.py", f"-n {number_of_vehicles}", f"-w {number_of_walkers}"]
+
+    if is_windows:
+        call_traffic_script.insert(executable, 0)
+
     traffic_process = subprocess.Popen(
-        ["./generate_traffic.py", f"-n {number_of_vehicles}", f"-w {number_of_walkers}"]
+        call_traffic_script
     )
     time.sleep(3)
 
+    # Start data generation
     call_automatic_script = [
         "../automatic_control.py",
         "--filter=vehicle.tesla.model3",
@@ -151,6 +139,9 @@ def run_generate():
         f"--weather={weather}",
         f"--map={carla_map}",
     ]
+
+    if is_windows:
+        call_automatic_script.insert(executable, 0)
 
     if ignore_stop_signs:
         call_automatic_script.append("--ignore-stop-signs")
@@ -168,10 +159,11 @@ def run_generate():
     traffic_process.kill()
     config_process.kill()
 
+    # Post data generation
     label_folder_path = f"./_out/labels/{carla_map}/{weather}"
     label_file_path = get_latest_file_path(label_folder_path)
-    data_folder_path = label_file_path.replace(".json", "").replace("labels", "data")
-    log_file_path = label_file_path.replace("labels", "aux/logs")
+    data_folder_path = Path(str(label_file_path).replace(".json", "").replace("labels", "data"))
+    log_file_path = Path(str(label_file_path).replace("labels", "aux/logs"))
 
     file_count = 0
     for path in os.listdir(data_folder_path):
@@ -210,12 +202,12 @@ def run_generate():
         end_time,
     )
 
-    if not os.path.isfile(stat_path):
-        create_stat_file_if_not_existed(maps, weathers, anomalies, stat_path)
+    if not os.path.isfile(STATISTICS_FILE_PATH):
+        create_stat_file_if_not_existed(MAPS, WEATHERS, ANOMALIES, STATISTICS_FILE_PATH)
 
     is_completed = check_generation_completion(
-        NUM_INSTANCES,
-        stat_path,
+        NUM_ANOMALY_INSTANCES,
+        STATISTICS_FILE_PATH,
         carla_map,
         weather,
         label_file_path,
@@ -224,238 +216,6 @@ def run_generate():
     )
 
     return is_completed
-
-
-def create_round_log_file(
-    start_time,
-    carla_map,
-    weather,
-    behavior,
-    ignore_traffic_lights,
-    ignore_stop_signs,
-    ignore_vehicles,
-    has_wobbly_enabled,
-    label_file_path,
-    log_file_path,
-    end_time,
-):
-    os.makedirs(os.path.dirname(log_file_path), exist_ok=True)
-    with open(log_file_path, "w") as file:
-        with open(label_file_path, "r+") as file2:
-            label_obj = json.loads(file2.read())
-            log_obj = {
-                "map": carla_map,
-                "weather": weather,
-                "round": log_file_path.split("/")[-1].replace(".json", ""),
-                "start_time": start_time.isoformat(),
-                "end_time": end_time.isoformat(),
-                "agent": {
-                    "vehicle_model": "vehicle.tesla.model3",
-                    "agent_type": "Behavior",
-                    "behavior": behavior,
-                    "ignore_stop_signs": ignore_stop_signs,
-                    "ignore_traffic_lights": ignore_traffic_lights,
-                    "ignore_vehicles": ignore_vehicles,
-                    "wobbly": has_wobbly_enabled,
-                },
-                "data": summarize_array_of_dicts(label_obj["events"]),
-            }
-            file.seek(0)
-            file.write(json.dumps(log_obj, indent=2))
-            file.truncate()
-
-
-def create_stat_file_if_not_existed(maps, weathers, anomalies, stat_path):
-    stat_obj = {"is_completed": False, "maps": []}
-
-    for m in maps:
-        map_obj = {"map": m, "is_completed": False, "weathers": []}
-
-        for w in weathers:
-            weather_obj = {"weather": w, "is_completed": False, "anomalies": {}}
-
-            for a in anomalies:
-                weather_obj["anomalies"][a] = 0
-            map_obj["weathers"].append(weather_obj)
-
-        stat_obj["maps"].append(map_obj)
-    with open(stat_path, "w+") as file:
-        file.write(json.dumps(stat_obj, indent=2))
-
-
-def check_generation_completion(
-    NUM_INSTANCES,
-    stat_path,
-    carla_map,
-    weather,
-    label_file_path,
-    data_folder_path,
-    log_file_path,
-):
-    is_completed = False
-    with open(stat_path, "r+") as file:
-        with open(log_file_path, "r") as file2:
-            log_obj = json.loads(file2.read())
-            stat_obj = json.loads(file.read())
-
-            map_obj = select_object_by_key(stat_obj["maps"], "map", carla_map)
-            weather_obj = select_object_by_key(map_obj["weathers"], "weather", weather)
-
-            only_completed_anomalies = []
-
-            for event_obj in log_obj["data"]:
-                if weather_obj["anomalies"][event_obj["event"]] >= NUM_INSTANCES:
-                    only_completed_anomalies.append(True)
-                else:
-                    only_completed_anomalies.append(False)
-                weather_obj["anomalies"][event_obj["event"]] += event_obj["count"]
-
-            # Remove round with only completed anomalies
-            if all(only_completed_anomalies):
-                for event_obj in log_obj["data"]:
-                    weather_obj["anomalies"][event_obj["event"]] -= event_obj["count"]
-
-                shutil.rmtree(data_folder_path)
-                os.remove(label_file_path)
-                os.remove(log_file_path)
-                return is_completed
-
-            # Update completion status of the weather
-            if not weather_obj["is_completed"]:
-                anomalies_completed = []
-                for anomaly_key in weather_obj["anomalies"]:
-                    anomalies_completed.append(
-                        weather_obj["anomalies"][anomaly_key] >= NUM_INSTANCES
-                    )
-
-                if all(anomalies_completed):
-                    weather_obj["is_completed"] = True
-
-            # Update completion status of the map
-            if not map_obj["is_completed"]:
-                weathers_completed = []
-                for weather in map_obj["weathers"]:
-                    weathers_completed.append(weather["is_completed"])
-
-                if all(weathers_completed):
-                    map_obj["is_completed"] = True
-
-            # Update completion status of the generation
-            if not stat_obj["is_completed"]:
-                generation_completed = []
-                for c_map in stat_obj["maps"]:
-                    generation_completed.append(c_map["is_completed"])
-
-                if all(generation_completed):
-                    stat_obj["is_completed"] = True
-                    is_completed = True
-
-            file.seek(0)
-            file.write(json.dumps(stat_obj, indent=2))
-            file.truncate()
-
-    return is_completed
-
-
-def weighted_random(values, weights):
-    total_weight = sum(weights)
-    normalized_weights = [w / total_weight for w in weights]
-
-    r = random.random()
-
-    cumulative_weight = 0.0
-    for i in range(len(values)):
-        cumulative_weight += normalized_weights[i]
-        if r < cumulative_weight:
-            return values[i]
-
-
-def select_object_by_key(object_list, key, target_id):
-    for obj in object_list:
-        if obj[key] == target_id:
-            return obj
-    return None
-
-
-def summarize_array_of_dicts(array):
-    summary_dict = {}
-    for item in array:
-        if item.get("subtype", None) is not None:
-            key = f'{item["event"]}__{item["subtype"]}'
-        else:
-            key = item["event"]
-        if key in summary_dict:
-            summary_dict[key] += 1
-        else:
-            summary_dict[key] = 1
-    summary_array = [{"event": k, "count": v} for k, v in summary_dict.items()]
-    return summary_array
-
-
-def remove_identical_objects(array):
-    unique_objects = []
-    for obj in array:
-        if obj not in unique_objects:
-            unique_objects.append(obj)
-    return unique_objects
-
-
-def is_uuid_v1(uuid_str):
-    try:
-        uuid_obj = uuid.UUID(uuid_str, version=1)
-        return str(uuid_obj) == uuid_str
-    except ValueError:
-        return False
-
-
-def uuid_to_time(uuid_str):
-    uuid_obj = uuid.UUID(uuid_str)
-    timestamp = (uuid_obj.time - 0x01B21DD213814000) / 1e7
-
-    time_delta = timedelta(seconds=timestamp)
-    epoch = datetime(1970, 1, 1)
-    time = epoch + time_delta
-
-    return time
-
-
-def get_latest_file_path(file_path):
-    files = os.listdir(file_path)
-
-    uuid_files = [
-        file for file in files if file.endswith(".json") and is_uuid_v1(file[:-5])
-    ]
-
-    if not uuid_files:
-        return None
-
-    sorted_files = sorted(
-        uuid_files, key=lambda file: uuid_to_time(file[:-5]), reverse=True
-    )
-    latest_file = sorted_files[0]
-
-    return os.path.join(file_path, latest_file)
-
-
-def get_carla_server_pid():
-    pid = None
-    for proc in psutil.process_iter(["pid", "name"]):
-        if proc.info["name"] == "CarlaUE4-Linux-Shipping":
-            pid = proc.info["pid"]
-            break
-
-    return pid
-
-
-def is_process_running(pid):
-    if psutil.pid_exists(pid):
-        return True
-
-    return False
-
-
-def terminate_process(pid):
-    os.kill(pid, 15)
 
 
 if __name__ == "__main__":
