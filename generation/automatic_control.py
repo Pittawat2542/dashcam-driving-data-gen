@@ -228,7 +228,7 @@ class World(object):
 
         # Set up the sensors.
         self.collision_sensor = CollisionSensor(self.player, self.hud, self.label_logger)
-        self.lane_invasion_sensor = LaneInvasionSensor(self.player, self.hud)
+        self.lane_invasion_sensor = LaneInvasionSensor(self.player, self.hud, self.label_logger)
         self.gnss_sensor = GnssSensor(self.player)
         self.camera_manager = CameraManager(self.player, self.hud, self._args.weather, self._args.map, self.round_id)
         self.camera_manager.transform_index = 1        
@@ -557,6 +557,7 @@ class CollisionSensor(object):
         self = weak_self()
         if not self:
             return
+        print(event.other_actor)
         actor_type = get_actor_display_name(event.other_actor)
         self.label_logger.log('collision', event.frame, actor_type)
         self.hud.notification('Collision with %r' % actor_type)
@@ -574,11 +575,12 @@ class CollisionSensor(object):
 class LaneInvasionSensor(object):
     """Class for lane invasion sensors"""
 
-    def __init__(self, parent_actor, hud):
+    def __init__(self, parent_actor, hud, logger):
         """Constructor method"""
         self.sensor = None
         self._parent = parent_actor
         self.hud = hud
+        self.logger = logger
         world = self._parent.get_world()
         bp = world.get_blueprint_library().find('sensor.other.lane_invasion')
         self.sensor = world.spawn_actor(bp, carla.Transform(), attach_to=self._parent)
@@ -595,6 +597,13 @@ class LaneInvasionSensor(object):
             return
         lane_types = set(x.type for x in event.crossed_lane_markings)
         text = ['%r' % str(x).split()[-1] for x in lane_types]
+
+        for t in text:
+            if t == 'Solid':
+                self.logger.log('road_edge_excursion', event.frame)
+            elif t == 'SolidSolid':
+                self.logger.log('centerline_crossing', event.frame)
+                
         self.hud.notification('Crossed line %s' % ' and '.join(text))
 
 # ==============================================================================
