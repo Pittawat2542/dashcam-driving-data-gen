@@ -1,5 +1,9 @@
 from pathlib import Path
 
+LOAD_MAP_SCRIPT_PATH = "./carla_scripts/load_map.py"
+GENERATE_TRAFFIC_SCRIPT_PATH = "./carla_scripts/generate_traffic.py"
+AUTOMATIC_AGENT_SCRIPT_PATH = "./automatic_control.py"
+
 URBAN_MAP = "Town10HD"
 HIGHWAY_MAP = "Town06"
 RURAL_MAP = "Town07"

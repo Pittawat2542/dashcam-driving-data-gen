@@ -8,10 +8,9 @@ import json
 from datetime import datetime
 from pathlib import Path
 from sys import platform, executable
-from ..utils.general import weighted_random, select_object_by_key, remove_identical_objects, summarize_array_of_dicts
-from ..utils.os import create_stat_file_if_not_existed
-from ..utils.generation import get_latest_file_path, check_generation_completion, restart_carla_server, create_round_log_file
-from .constants import URBAN_MAP, HIGHWAY_MAP, RURAL_MAP, NUM_ANOMALY_INSTANCES, AGENT_BEHAVIORS, ANOMALIES, MAPS, WEATHERS, STATISTICS_FILE_PATH, NUM_VEHICLES, NUM_WALKERS
+from utils.general import weighted_random, select_object_by_key, remove_identical_objects
+from utils.generation import create_stat_file_if_not_existed, check_generation_completion, restart_carla_server, get_latest_file_path, create_round_log_file
+from config import URBAN_MAP, HIGHWAY_MAP, RURAL_MAP, NUM_ANOMALY_INSTANCES, AGENT_BEHAVIORS, ANOMALIES, MAPS, WEATHERS, STATISTICS_FILE_PATH, NUM_VEHICLES, NUM_WALKERS, LOAD_MAP_SCRIPT_PATH, GENERATE_TRAFFIC_SCRIPT_PATH, AUTOMATIC_AGENT_SCRIPT_PATH
 
 def main():
     is_done = run_generate()
@@ -27,7 +26,7 @@ def run_generate():
     start_time = datetime.now()
 
     restart_carla_server(is_linux, is_windows)
-    time.sleep(10)
+    time.sleep(15)
 
     stat_obj = None
 
@@ -108,10 +107,10 @@ def run_generate():
     number_of_walkers = NUM_WALKERS[carla_map]
 
     # Load selected map
-    call_map_config_script = ["./config.py", f"--map={carla_map}", f"--weather={weather}"]
+    call_map_config_script = [LOAD_MAP_SCRIPT_PATH, f"--map={carla_map}", f"--weather={weather}"]
 
     if is_windows:
-        call_map_config_script.insert(executable, 0)
+        call_map_config_script.insert(0, executable)
 
     config_process = subprocess.Popen(
         call_map_config_script
@@ -119,10 +118,10 @@ def run_generate():
     time.sleep(5)
 
     # Generate NPCs
-    call_traffic_script = ["./generate_traffic.py", f"-n {number_of_vehicles}", f"-w {number_of_walkers}"]
+    call_traffic_script = [GENERATE_TRAFFIC_SCRIPT_PATH, f"-n {number_of_vehicles}", f"-w {number_of_walkers}"]
 
     if is_windows:
-        call_traffic_script.insert(executable, 0)
+        call_traffic_script.insert(0, executable)
 
     traffic_process = subprocess.Popen(
         call_traffic_script
@@ -131,7 +130,7 @@ def run_generate():
 
     # Start data generation
     call_automatic_script = [
-        "../automatic_control.py",
+        AUTOMATIC_AGENT_SCRIPT_PATH,
         "--filter=vehicle.tesla.model3",
         "--sync",
         "-a=Behavior",
@@ -141,7 +140,7 @@ def run_generate():
     ]
 
     if is_windows:
-        call_automatic_script.insert(executable, 0)
+        call_automatic_script.insert(0, executable)
 
     if ignore_stop_signs:
         call_automatic_script.append("--ignore-stop-signs")

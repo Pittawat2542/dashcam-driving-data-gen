@@ -1,9 +1,13 @@
 import json
+import subprocess
 import shutil
 import os
 from pathlib import Path
-from .general import select_object_by_key, is_uuid_v1, uuid_to_time
-from .os import get_carla_server_pid, is_process_running, terminate_process
+from utils.general import select_object_by_key, is_uuid_v1, uuid_to_time, summarize_array_of_dicts
+from utils.os import get_carla_server_pid, terminate_process
+
+CARLA_SERVER_PATH_LINUX = "../../CarlaUE4.sh"
+CARLA_SERVER_PATH_WINDOWS = "../../CarlaUE4.exe"
 
 def create_stat_file_if_not_existed(maps, weathers, anomalies, stat_path):
     stat_obj = {"is_completed": False, "maps": []}
@@ -122,10 +126,10 @@ def restart_carla_server(is_linux, is_windows):
 
     if is_linux:
         carla_server_process = subprocess.Popen(
-            ["../../../CarlaUE4.sh", "--opengl", "-fps=15"]
+            [CARLA_SERVER_PATH_LINUX, "--opengl", "-fps=15"]
         )
     elif is_windows:
-        carla_server_process = subprocess.Popen(['../../../CarlaUE4.exe', '-fps=15'])
+        carla_server_process = subprocess.Popen([CARLA_SERVER_PATH_WINDOWS, '-fps=15'])
 
 
 def create_round_log_file(
