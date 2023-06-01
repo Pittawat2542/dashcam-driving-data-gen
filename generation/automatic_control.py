@@ -121,7 +121,7 @@ class LabelLogger(object):
         self.weather = weather
         self.round_id = round_id
         _world = carla.Client('localhost', 2000).get_world()
-        self.vehicle_list = [a.id for a in world.get_blueprint_library().filter('vehicle.*')]
+        self.vehicle_list = [a.id for a in _world.get_blueprint_library().filter('vehicle.*')]
         self.label_file_path = Path(f'./_out/labels/{self.map}/{self.weather}/{self.round_id}.json')
         os.makedirs(os.path.dirname(self.label_file_path), exist_ok=True)
         with open(self.label_file_path, 'w') as file:
