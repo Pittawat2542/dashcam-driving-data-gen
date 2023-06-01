@@ -106,6 +106,16 @@ def run_generate():
     number_of_vehicles = NUM_VEHICLES[carla_map]
     number_of_walkers = NUM_WALKERS[carla_map]
 
+    print(f'Map: {carla_map}')
+    print(f'Weather: {weather}')
+    print(f'Behavior: {behavior}')
+    print(f'Number of vehicles: {number_of_vehicles}')
+    print(f'Number of walkers: {number_of_walkers}')
+    print(f'Ignore traffic lights: {ignore_traffic_lights}')
+    print(f'Ignore stop signs: {ignore_stop_signs}')
+    print(f'Ignore vehicles: {ignore_vehicles}')
+    print(f'Has wobbly enabled: {has_wobbly_enabled}')
+
     # Load selected map
     call_map_config_script = [LOAD_MAP_SCRIPT_PATH, f"--map={carla_map}", f"--weather={weather}"]
 
@@ -172,6 +182,7 @@ def run_generate():
     if file_count < 10 * 15:
         shutil.rmtree(data_folder_path)
         os.remove(label_file_path)
+        return False
 
     with open(label_file_path, "r+") as file:
         label_obj = json.loads(file.read())
@@ -179,6 +190,7 @@ def run_generate():
         if len(label_obj["events"]) == 0:
             shutil.rmtree(data_folder_path)
             os.remove(label_file_path)
+            return False
 
         label_obj["events"] = remove_identical_objects(label_obj["events"])
         file.seek(0)

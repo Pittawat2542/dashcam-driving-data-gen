@@ -557,7 +557,6 @@ class CollisionSensor(object):
         self = weak_self()
         if not self:
             return
-        print(event.other_actor)
         actor_type = get_actor_display_name(event.other_actor)
         self.label_logger.log('collision', event.frame, event.other_actor.type_id)
         self.hud.notification('Collision with %r' % actor_type)
