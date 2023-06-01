@@ -125,11 +125,11 @@ def restart_carla_server(is_linux, is_windows):
         terminate_process(carla_server_pid)
 
     if is_linux:
-        carla_server_process = subprocess.Popen(
-            [CARLA_SERVER_PATH_LINUX, "--opengl", "-fps=15"]
+        subprocess.Popen(
+            [CARLA_SERVER_PATH_LINUX]
         )
     elif is_windows:
-        carla_server_process = subprocess.Popen([CARLA_SERVER_PATH_WINDOWS, '-fps=15'])
+        subprocess.Popen([CARLA_SERVER_PATH_WINDOWS])
 
 
 def create_round_log_file(
@@ -152,7 +152,7 @@ def create_round_log_file(
             log_obj = {
                 "map": carla_map,
                 "weather": weather,
-                "round": log_file_path.split("/")[-1].replace(".json", ""),
+                "round": str(log_file_path).split("/")[-1].replace(".json", ""),
                 "start_time": start_time.isoformat(),
                 "end_time": end_time.isoformat(),
                 "agent": {
