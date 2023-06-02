@@ -117,6 +117,7 @@ def get_actor_blueprints(world, filter, generation):
 
 class LabelLogger(object):
     def __init__(self, map, weather, round_id):
+        self._frame_count = 0
         self.map = map
         self.weather = weather
         self.round_id = round_id
@@ -128,7 +129,13 @@ class LabelLogger(object):
             label_obj = {"map": self.map,"weather": self.weather,"round": f'{self.round_id}', "events": []}
             file.write(json.dumps(label_obj,indent=2))
 
-    def log(self, event, occur_at, other=None):
+    def update_frame_count(self, frame_count):
+        self._frame_count = frame_count
+
+    def log(self, event, occur_at=-1, other=None):
+        if occur_at == -1:
+            occur_at = self._frame_count
+
         mutated = None
         with open(self.label_file_path) as file:
             label_obj = json.load(file)
@@ -333,6 +340,7 @@ class HUD(object):
         self._server_clock.tick()
         self.server_fps = self._server_clock.get_fps()
         self.frame = timestamp.frame_count
+        self.label_logger.update_frame_count(self.frame)
         self.simulation_time = timestamp.elapsed_seconds
 
     def tick(self, world, clock):
@@ -818,7 +826,8 @@ def game_loop(args):
                 'ignore_stop_signs': args.ignore_stop_signs,
                 'ignore_vehicles': args.ignore_vehicles,
                 'wobbly': args.wobbly,
-            })
+            },
+            label_logger=label_logger)
 
         # Set the agent destination
         spawn_points = world.map.get_spawn_points()

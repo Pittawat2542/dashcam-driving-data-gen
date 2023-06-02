@@ -29,9 +29,9 @@ class BasicAgent(object):
     as well as to change its parameters in case a different driving mode is desired.
     """
 
-    def __init__(self, vehicle, target_speed=20, opt_dict={}, map_inst=None, grp_inst=None):
+    def __init__(self, vehicle, target_speed=20, opt_dict={}, map_inst=None, grp_inst=None, label_logger=None):
         """
-        Initialization the agent paramters, the local and the global planner.
+        Initialization the agent parameters, the local and the global planner.
 
             :param vehicle: actor to apply to agent logic onto
             :param target_speed: speed (in Km/h) at which the vehicle will move
@@ -67,6 +67,7 @@ class BasicAgent(object):
         self._offset = 0
 
         self._wobbly = False
+        self.label_logger = label_logger
 
         # Change parameters according to the dictionary
         opt_dict['target_speed'] = target_speed
@@ -273,9 +274,7 @@ class BasicAgent(object):
                 If None, all traffic lights in the scene are used
             :param max_distance (float): max distance for traffic lights to be considered relevant.
                 If None, the base threshold value is used
-        """
-        if self._ignore_traffic_lights:
-            return (False, None)
+        """        
 
         if not lights_list:
             lights_list = self._world.get_actors().filter("*traffic_light*")
@@ -287,7 +286,11 @@ class BasicAgent(object):
             if self._last_traffic_light.state != carla.TrafficLightState.Red:
                 self._last_traffic_light = None
             else:
-                return (True, self._last_traffic_light)
+                if self._ignore_traffic_lights:
+                    self.label_logger.log('red_light_stop_signs_missed')
+                    return (False, None)
+                else:
+                    return (True, self._last_traffic_light)
 
         ego_vehicle_location = self._vehicle.get_location()
         ego_vehicle_waypoint = self._map.get_waypoint(ego_vehicle_location)
@@ -318,7 +321,11 @@ class BasicAgent(object):
 
             if is_within_distance(trigger_wp.transform, self._vehicle.get_transform(), max_distance, [0, 90]):
                 self._last_traffic_light = traffic_light
-                return (True, traffic_light)
+                if self._ignore_traffic_lights:
+                    self.label_logger.log('red_light_stop_signs_missed')
+                    return (False, None)
+                else:
+                    return (True, traffic_light)
 
         return (False, None)
 
@@ -356,6 +363,7 @@ class BasicAgent(object):
 
             return Polygon(route_bb)
 
+        #TODO: Label when did not stop at appropriate distnace from vehicle in front
         if self._ignore_vehicles:
             return (False, None, -1)
 

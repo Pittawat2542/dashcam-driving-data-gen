@@ -35,10 +35,8 @@ ANOMALIES = [
         "collision__other",
         "centerline_crossing",
         "road_edge_excursion",
-        "stop_signs_missed",
+        "red_light_stop_signs_missed",
         "speed_exceedance",
-        "distance__traffic_lights",
-        "distance__stop_signs",
         "distance__vehicles",
     ]
 
