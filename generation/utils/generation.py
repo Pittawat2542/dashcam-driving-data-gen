@@ -4,7 +4,7 @@ import shutil
 import os
 from pathlib import Path
 from utils.general import select_object_by_key, is_uuid_v1, uuid_to_time, summarize_array_of_dicts
-from utils.os import get_carla_server_pid, terminate_process
+from utils.os import get_carla_server_pids, terminate_process
 
 CARLA_SERVER_PATH_LINUX = "../../CarlaUE4.sh"
 CARLA_SERVER_PATH_WINDOWS = "../../CarlaUE4.exe"
@@ -119,10 +119,11 @@ def get_latest_file_path(file_path):
     return Path(os.path.join(file_path, latest_file))
 
 def restart_carla_server(is_linux, is_windows):
-    carla_server_pid = get_carla_server_pid()
+    carla_server_pids = get_carla_server_pids()
 
-    if carla_server_pid is not None:
-        terminate_process(carla_server_pid)
+    if len(carla_server_pids) > 0:
+        for pid in carla_server_pids:
+            terminate_process(pid)
 
     if is_linux:
         subprocess.Popen(
