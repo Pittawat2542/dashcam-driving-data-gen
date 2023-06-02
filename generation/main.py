@@ -10,7 +10,7 @@ from pathlib import Path
 from sys import platform, executable
 from utils.general import weighted_random, select_object_by_key, remove_identical_objects
 from utils.generation import create_stat_file_if_not_existed, check_generation_completion, restart_carla_server, get_latest_file_path, create_round_log_file
-from config import URBAN_MAP, HIGHWAY_MAP, RURAL_MAP, NUM_ANOMALY_INSTANCES, AGENT_BEHAVIORS, ANOMALIES, MAPS, WEATHERS, STATISTICS_FILE_PATH, NUM_VEHICLES, NUM_WALKERS, LOAD_MAP_SCRIPT_PATH, GENERATE_TRAFFIC_SCRIPT_PATH, AUTOMATIC_AGENT_SCRIPT_PATH
+from config import URBAN_MAP, HIGHWAY_MAP, RURAL_MAP, NUM_ANOMALY_INSTANCES, AGENT_BEHAVIORS, ANOMALIES, MAPS, WEATHERS, STATISTICS_FILE_PATH, NUM_VEHICLES, NUM_WALKERS, LOAD_MAP_SCRIPT_PATH, GENERATE_TRAFFIC_SCRIPT_PATH, AUTOMATIC_AGENT_SCRIPT_PATH, MAX_SPEED_LIMIT
 
 def main():
     is_done = run_generate()
@@ -106,9 +106,12 @@ def run_generate():
     number_of_vehicles = NUM_VEHICLES[carla_map]
     number_of_walkers = NUM_WALKERS[carla_map]
 
+    max_speed = MAX_SPEED_LIMIT[carla_map]
+
     print(f'Map: {carla_map}')
     print(f'Weather: {weather}')
     print(f'Behavior: {behavior}')
+    print(f'Max speed: {max_speed}')
     print(f'Number of vehicles: {number_of_vehicles}')
     print(f'Number of walkers: {number_of_walkers}')
     print(f'Ignore traffic lights: {ignore_traffic_lights}')
@@ -147,6 +150,7 @@ def run_generate():
         f"-b={behavior}",
         f"--weather={weather}",
         f"--map={carla_map}",
+        f"--max-speed={max_speed}"
     ]
 
     if is_windows:

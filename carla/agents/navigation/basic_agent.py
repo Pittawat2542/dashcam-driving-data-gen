@@ -202,8 +202,6 @@ class BasicAgent(object):
 
         vehicle_speed = get_speed(self._vehicle) / 3.6
 
-        #TODO: Check if exceed speed limit and label
-
         # Check for possible vehicle obstacles
         max_vehicle_distance = self._base_vehicle_threshold + self._speed_ratio * vehicle_speed
         affected_by_vehicle, _, _ = self._vehicle_obstacle_detected(vehicle_list, max_vehicle_distance)

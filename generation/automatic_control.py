@@ -158,8 +158,6 @@ class LabelLogger(object):
 class World(object):
     """ Class representing the surrounding environment """
 
-    round_id = uuid.uuid1()
-
     def __init__(self, carla_world, hud, args):
         """Constructor method"""
         self._args = args
@@ -185,7 +183,6 @@ class World(object):
         self.world.on_tick(hud.on_world_tick)
         self.recording_enabled = False
         self.recording_start = 0
-        self.label_logger = None
 
     def restart(self, args):
         """Restart the world"""
@@ -224,13 +221,11 @@ class World(object):
         else:
             self.world.wait_for_tick()
 
-        self.label_logger = LabelLogger(self._args.map, self._args.weather, self.round_id)
-
         # Set up the sensors.
-        self.collision_sensor = CollisionSensor(self.player, self.hud, self.label_logger)
-        self.lane_invasion_sensor = LaneInvasionSensor(self.player, self.hud, self.label_logger)
+        self.collision_sensor = CollisionSensor(self.player, self.hud, self.hud.label_logger)
+        self.lane_invasion_sensor = LaneInvasionSensor(self.player, self.hud, self.hud.label_logger)
         self.gnss_sensor = GnssSensor(self.player)
-        self.camera_manager = CameraManager(self.player, self.hud, self._args.weather, self._args.map, self.round_id)
+        self.camera_manager = CameraManager(self.player, self.hud, self._args.weather, self._args.map, self.hud.label_logger.round_id)
         self.camera_manager.transform_index = 1        
         self.camera_manager.set_sensor(cam_index, notify=False)
         actor_type = get_actor_display_name(self.player)
@@ -311,7 +306,7 @@ class KeyboardControl(object):
 class HUD(object):
     """Class for HUD text"""
 
-    def __init__(self, width, height):
+    def __init__(self, width, height, label_logger, max_speed_limit):
         """Constructor method"""
         self.dim = (width, height)
         font = pygame.font.Font(pygame.font.get_default_font(), 20)
@@ -329,6 +324,9 @@ class HUD(object):
         self._show_info = True
         self._info_text = []
         self._server_clock = pygame.time.Clock()
+
+        self.label_logger = label_logger
+        self.max_speed_limit = max_speed_limit
 
     def on_world_tick(self, timestamp):
         """Gets informations from the world at every tick"""
@@ -354,6 +352,10 @@ class HUD(object):
         max_col = max(1.0, max(collision))
         collision = [x / max_col for x in collision]
         vehicles = world.world.get_actors().filter('vehicle.*')
+
+        current_speed = 3.6 * math.sqrt(vel.x**2 + vel.y**2 + vel.z**2)
+        if current_speed > self.max_speed_limit:
+            self.label_logger.log('speed_exceedance', self.frame)
 
         self._info_text = [
             'Server:  % 16.0f FPS' % self.server_fps,
@@ -795,7 +797,9 @@ def game_loop(args):
             (args.width, args.height),
             pygame.HWSURFACE | pygame.DOUBLEBUF)
 
-        hud = HUD(args.width, args.height)
+        round_id = uuid.uuid1()
+        label_logger = LabelLogger(args.map, args.weather, round_id)
+        hud = HUD(args.width, args.height, label_logger, args.max_speed)
         world = World(client.get_world(), hud, args)
 
         controller = KeyboardControl(world)
@@ -955,6 +959,13 @@ def main():
     argparser.add_argument(
         '--wobbly',
         action='store_true',
+    )
+
+    argparser.add_argument(
+        '--max-speed',
+        metavar='MAX_SPEED',
+        default=30,
+        type=int
     )
 
     args = argparser.parse_args()
