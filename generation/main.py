@@ -10,7 +10,8 @@ from pathlib import Path
 from sys import platform, executable
 from utils.general import weighted_random, select_object_by_key, remove_identical_objects
 from utils.generation import create_stat_file_if_not_existed, check_generation_completion, restart_carla_server, get_latest_file_path, create_round_log_file
-from config import URBAN_MAP, HIGHWAY_MAP, RURAL_MAP, NUM_ANOMALY_INSTANCES, AGENT_BEHAVIORS, ANOMALIES, MAPS, WEATHERS, STATISTICS_FILE_PATH, NUM_VEHICLES, NUM_WALKERS, LOAD_MAP_SCRIPT_PATH, GENERATE_TRAFFIC_SCRIPT_PATH, AUTOMATIC_AGENT_SCRIPT_PATH, MAX_SPEED_LIMIT
+from config import URBAN_MAP, HIGHWAY_MAP, RURAL_MAP, NUM_ANOMALY_INSTANCES, AGENT_BEHAVIORS, ANOMALIES, MAPS, WEATHERS, STATISTICS_FILE_PATH, NUM_VEHICLES, NUM_WALKERS, LOAD_MAP_SCRIPT_PATH, GENERATE_TRAFFIC_SCRIPT_PATH, AUTOMATIC_AGENT_SCRIPT_PATH, MAX_SPEED_LIMIT, SAFE_VEHICLE_DISTANCES
+
 
 def main():
     is_done = run_generate()
@@ -67,7 +68,8 @@ def run_generate():
 
     if stat_obj is not None:
         map_obj = select_object_by_key(stat_obj["maps"], "map", carla_map)
-        weather_obj = select_object_by_key(map_obj["weathers"], "weather", weather)
+        weather_obj = select_object_by_key(
+            map_obj["weathers"], "weather", weather)
         if (
             weather_obj["anomalies"][ANOMALIES[0]] >= NUM_ANOMALY_INSTANCES
             and weather_obj["anomalies"][ANOMALIES[1]] >= NUM_ANOMALY_INSTANCES
@@ -107,11 +109,13 @@ def run_generate():
     number_of_walkers = NUM_WALKERS[carla_map]
 
     max_speed = MAX_SPEED_LIMIT[carla_map]
+    safe_vehicle_distance = SAFE_VEHICLE_DISTANCES[carla_map]
 
     print(f'Map: {carla_map}')
     print(f'Weather: {weather}')
     print(f'Behavior: {behavior}')
     print(f'Max speed: {max_speed}')
+    print(f'Safe vehicle distance: {safe_vehicle_distance}')
     print(f'Number of vehicles: {number_of_vehicles}')
     print(f'Number of walkers: {number_of_walkers}')
     print(f'Ignore traffic lights: {ignore_traffic_lights}')
@@ -120,7 +124,8 @@ def run_generate():
     print(f'Has wobbly enabled: {has_wobbly_enabled}')
 
     # Load selected map
-    call_map_config_script = [LOAD_MAP_SCRIPT_PATH, f"--map={carla_map}", f"--weather={weather}"]
+    call_map_config_script = [LOAD_MAP_SCRIPT_PATH,
+                              f"--map={carla_map}", f"--weather={weather}"]
 
     if is_windows:
         call_map_config_script.insert(0, executable)
@@ -131,7 +136,8 @@ def run_generate():
     time.sleep(5)
 
     # Generate NPCs
-    call_traffic_script = [GENERATE_TRAFFIC_SCRIPT_PATH, f"-n {number_of_vehicles}", f"-w {number_of_walkers}"]
+    call_traffic_script = [GENERATE_TRAFFIC_SCRIPT_PATH,
+                           f"-n {number_of_vehicles}", f"-w {number_of_walkers}"]
 
     if is_windows:
         call_traffic_script.insert(0, executable)
@@ -150,7 +156,8 @@ def run_generate():
         f"-b={behavior}",
         f"--weather={weather}",
         f"--map={carla_map}",
-        f"--max-speed={max_speed}"
+        f"--max-speed={max_speed}",
+        f"--save-vehicle-dist={safe_vehicle_distance}"
     ]
 
     if is_windows:
@@ -175,7 +182,8 @@ def run_generate():
     # Post data generation
     label_folder_path = f"./_out/labels/{carla_map}/{weather}"
     label_file_path = get_latest_file_path(label_folder_path)
-    data_folder_path = Path(str(label_file_path).replace(".json", "").replace("labels", "data"))
+    data_folder_path = Path(str(label_file_path).replace(
+        ".json", "").replace("labels", "data"))
     log_file_path = Path(str(label_file_path).replace("labels", "aux/logs"))
 
     file_count = 0
@@ -218,7 +226,8 @@ def run_generate():
     )
 
     if not os.path.isfile(STATISTICS_FILE_PATH):
-        create_stat_file_if_not_existed(MAPS, WEATHERS, ANOMALIES, STATISTICS_FILE_PATH)
+        create_stat_file_if_not_existed(
+            MAPS, WEATHERS, ANOMALIES, STATISTICS_FILE_PATH)
 
     is_completed = check_generation_completion(
         NUM_ANOMALY_INSTANCES,

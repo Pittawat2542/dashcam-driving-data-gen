@@ -29,7 +29,7 @@ class BasicAgent(object):
     as well as to change its parameters in case a different driving mode is desired.
     """
 
-    def __init__(self, vehicle, target_speed=20, opt_dict={}, map_inst=None, grp_inst=None, label_logger=None):
+    def __init__(self, vehicle, target_speed=20, opt_dict={}, map_inst=None, grp_inst=None, label_logger=None, safe_vehicle_distance=0):
         """
         Initialization the agent parameters, the local and the global planner.
 
@@ -68,6 +68,7 @@ class BasicAgent(object):
 
         self._wobbly = False
         self.label_logger = label_logger
+        self.safe_vehicle_distance = safe_vehicle_distance
 
         # Change parameters according to the dictionary
         opt_dict['target_speed'] = target_speed
@@ -363,10 +364,6 @@ class BasicAgent(object):
 
             return Polygon(route_bb)
 
-        #TODO: Label when did not stop at appropriate distnace from vehicle in front
-        if self._ignore_vehicles:
-            return (False, None, -1)
-
         if not vehicle_list:
             vehicle_list = self._world.get_actors().filter("*vehicle*")
 
@@ -411,7 +408,12 @@ class BasicAgent(object):
                 target_polygon = Polygon(target_list)
 
                 if route_polygon.intersects(target_polygon):
-                    return (True, target_vehicle, compute_distance(target_vehicle.get_location(), ego_location))
+                    if self._ignore_vehicles:
+                        if compute_distance(target_vehicle.get_location(), ego_location) < self.safe_vehicle_distance:
+                            self.label_logger.log('distance__vehicles')
+                        return (False, None, -1)
+                    else:
+                        return (True, target_vehicle, compute_distance(target_vehicle.get_location(), ego_location))
 
             # Simplified approach, using only the plan waypoints (similar to TM)
             else:
@@ -432,7 +434,11 @@ class BasicAgent(object):
                 )
 
                 if is_within_distance(target_rear_transform, ego_front_transform, max_distance, [low_angle_th, up_angle_th]):
-                    return (True, target_vehicle, compute_distance(target_transform.location, ego_transform.location))
+                    if compute_distance(target_transform.location, ego_transform.location) < self.safe_vehicle_distance:
+                            self.label_logger.log('distance__vehicles')
+                            return (False, None, -1)
+                    else:
+                        return (True, target_vehicle, compute_distance(target_transform.location, ego_transform.location))
 
         return (False, None, -1)
 

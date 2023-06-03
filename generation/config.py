@@ -26,6 +26,12 @@ MAX_SPEED_LIMIT = {
     RURAL_MAP: 90,
 }
 
+SAFE_VEHICLE_DISTANCES = {
+    URBAN_MAP: 8,
+    HIGHWAY_MAP: 12,
+    RURAL_MAP: 9,
+}
+
 AGENT_BEHAVIORS = ["safe_urban", "safe_highway", "safe_rural", "unsafe"]
 MAPS = [URBAN_MAP, HIGHWAY_MAP, RURAL_MAP]
 WEATHERS = ["CloudyNoon", "CloudyNight", "HardRainNoon", "HardRainNight"]

@@ -845,7 +845,8 @@ def game_loop(args):
                 'ignore_vehicles': args.ignore_vehicles,
                 'wobbly': args.wobbly,
             },
-            label_logger=label_logger)
+            label_logger=label_logger,
+            safe_vehicle_distance=args.safe_vehicle_distance)
 
         # Set the agent destination
         spawn_points = world.map.get_spawn_points()
@@ -992,6 +993,12 @@ def main():
         '--max-speed',
         metavar='MAX_SPEED',
         default=30,
+        type=int
+    )
+    argparser.add_argument(
+        '--save-vehicle-dist',
+        metavar='SAFE_VEHICLE_DISTANCE',
+        default=0,
         type=int
     )
 
