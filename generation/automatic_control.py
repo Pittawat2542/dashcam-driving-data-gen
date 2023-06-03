@@ -335,6 +335,10 @@ class HUD(object):
         self.label_logger = label_logger
         self.max_speed_limit = max_speed_limit
 
+        self.last_speed = None
+        self.last_speed_duration = None
+        self.is_colliding = False
+
     def on_world_tick(self, timestamp):
         """Gets informations from the world at every tick"""
         self._server_clock.tick()
@@ -342,6 +346,9 @@ class HUD(object):
         self.frame = timestamp.frame_count
         self.label_logger.update_frame_count(self.frame)
         self.simulation_time = timestamp.elapsed_seconds
+
+        if self.last_speed == 0 and self.last_speed_time is not None and pygame.time.get_ticks() - self.last_speed_time >= 10000:
+            pygame.quit()
 
     def tick(self, world, clock):
         """HUD method for every tick"""
@@ -364,6 +371,17 @@ class HUD(object):
         current_speed = 3.6 * math.sqrt(vel.x**2 + vel.y**2 + vel.z**2)
         if current_speed > self.max_speed_limit:
             self.label_logger.log('speed_exceedance', self.frame)
+
+        self.last_speed = 0 if current_speed < 0.1 else current_speed
+
+        if self.last_speed != 0:
+            self.last_speed_time = pygame.time.get_ticks()
+
+        print(collision)
+        if self.vehicle.get_collision_info().has_collided:
+            self.is_colliding = True
+        else:
+            self.is_colliding = False
 
         self._info_text = [
             'Server:  % 16.0f FPS' % self.server_fps,
