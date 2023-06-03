@@ -157,7 +157,7 @@ def run_generate():
         f"--weather={weather}",
         f"--map={carla_map}",
         f"--max-speed={max_speed}",
-        f"--save-vehicle-dist={safe_vehicle_distance}"
+        f"--safe-vehicle-dist={safe_vehicle_distance}"
     ]
 
     if is_windows:

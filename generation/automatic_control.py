@@ -996,7 +996,7 @@ def main():
         type=int
     )
     argparser.add_argument(
-        '--save-vehicle-dist',
+        '--safe-vehicle-dist',
         metavar='SAFE_VEHICLE_DISTANCE',
         default=0,
         type=int
