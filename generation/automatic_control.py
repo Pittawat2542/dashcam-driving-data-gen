@@ -121,7 +121,7 @@ class LabelLogger(object):
         self.map = map
         self.weather = weather
         self.round_id = round_id
-        _world = carla.Client('localhost', 2000).get_world()
+        _world = carla.Client('127.0.0.1', 2000).get_world()
         self.vehicle_list = [a.id for a in _world.get_blueprint_library().filter('vehicle.*')]
         self.label_file_path = Path(f'./_out/labels/{self.map}/{self.weather}/{self.round_id}.json')
         os.makedirs(os.path.dirname(self.label_file_path), exist_ok=True)
@@ -133,6 +133,11 @@ class LabelLogger(object):
         self._frame_count = frame_count
 
     def log(self, event, occur_at=-1, other=None):
+        os.makedirs(os.path.dirname(self.label_file_path), exist_ok=True)
+        with open(self.label_file_path, 'w') as file:
+            label_obj = {"map": self.map,"weather": self.weather,"round": f'{self.round_id}', "events": []}
+            file.write(json.dumps(label_obj,indent=2))
+
         if occur_at == -1:
             occur_at = self._frame_count
 
@@ -165,7 +170,7 @@ class LabelLogger(object):
 class World(object):
     """ Class representing the surrounding environment """
 
-    def __init__(self, carla_world, hud, args):
+    def __init__(self, carla_world, hud, args, label_logger):
         """Constructor method"""
         self._args = args
         self.world = carla_world
@@ -186,6 +191,9 @@ class World(object):
         self._weather_index = 0
         self._actor_filter = args.filter
         self._actor_generation = args.generation
+
+        self.label_logger = label_logger
+
         self.restart(args)
         self.world.on_tick(hud.on_world_tick)
         self.recording_enabled = False
@@ -229,10 +237,10 @@ class World(object):
             self.world.wait_for_tick()
 
         # Set up the sensors.
-        self.collision_sensor = CollisionSensor(self.player, self.hud, self.hud.label_logger)
-        self.lane_invasion_sensor = LaneInvasionSensor(self.player, self.hud, self.hud.label_logger)
+        self.collision_sensor = CollisionSensor(self.player, self.hud, self.label_logger)
+        self.lane_invasion_sensor = LaneInvasionSensor(self.player, self.hud, self.label_logger)
         self.gnss_sensor = GnssSensor(self.player)
-        self.camera_manager = CameraManager(self.player, self.hud, self._args.weather, self._args.map, self.hud.label_logger.round_id)
+        self.camera_manager = CameraManager(self.player, self.hud, self._args.weather, self._args.map, self.label_logger.round_id)
         self.camera_manager.transform_index = 1        
         self.camera_manager.set_sensor(cam_index, notify=False)
         actor_type = get_actor_display_name(self.player)
@@ -789,7 +797,7 @@ class CameraManager(object):
             array = array[:, :, ::-1]
             self.surface = pygame.surfarray.make_surface(array.swapaxes(0, 1))
         if self.recording:
-            image.save_to_disk(f'_out/data/{self.map}/{self.weather}/{self.round_id}/{image.frame:08d}')
+            image.save_to_disk(str(Path(f'_out/data/{self.map}/{self.weather}/{self.round_id}/{image.frame:08d}')))
 
 # ==============================================================================
 # -- Game Loop ---------------------------------------------------------
@@ -831,7 +839,7 @@ def game_loop(args):
         round_id = uuid.uuid1()
         label_logger = LabelLogger(args.map, args.weather, round_id)
         hud = HUD(args.width, args.height, label_logger, args.max_speed)
-        world = World(client.get_world(), hud, args)
+        world = World(client.get_world(), hud, args, label_logger)
 
         controller = KeyboardControl(world)
         if args.agent == "Basic":
